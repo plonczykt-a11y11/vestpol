@@ -818,7 +818,7 @@ tr.grp-h.open .gchev{transform:rotate(90deg)}
               <label class="chkrow"><input type="checkbox" id="blWT"><span>Po przypisaniu zamówienia pracownikowi ustaw w BaseLinkerze status <b>„W trakcie realizacji”</b>. Zamówień zrealizowanych i anulowanych aplikacja nie zmienia. Każda zmiana jest zapisana w arkuszu „Zmiany w BaseLinkerze”.</span></label>
               <p class="hint err hidden" id="blWTinfo" style="margin-top:-8px"></p>
               <div class="field hidden" id="blWTmapaBox" style="margin-top:-4px"><span>Masz w BaseLinkerze kilka statusów „W trakcie realizacji” — wybierz, który ustawiać dla każdego sklepu / konta</span><div id="blWTmapa" class="fgrid" style="margin-top:6px"></div>
-                <p class="hint" style="margin-top:6px">„Automatycznie” = status z tej samej grupy co obecny status zamówienia. W nawiasie: statusy obok niego w BaseLinkerze (ta sama grupa).</p></div>
+                <p class="hint" style="margin-top:6px">„Automatycznie” = status, którego używacie dla zamówień z tego sklepu (wg historii zamówień). Numer statusu widać w BaseLinkerze w adresie strony po kliknięciu statusu. Gdy aplikacja nie wie, który wybrać, nie zmienia statusu i pokazuje komunikat.</p></div>
               <label class="field" style="max-width:240px"><span>Pobieraj zamówienia od dnia</span><input class="input" type="date" id="blOd"></label>
               <div class="field"><span>Które statusy oznaczają zamówienie do uszycia?</span><div class="chkl" id="blStatusy"></div>
                 <p class="hint">Pobierane są zamówienia w zaznaczonych statusach (gdy nic nie zaznaczysz — wszystkie). Zamówienie, które później trafi do zaznaczonego statusu, też zostanie pobrane. Statusy, uwagi klienta i uwagi wewnętrzne są aktualizowane przy każdej synchronizacji; zamówienie w statusie „Zrealizowane” liczy się w aplikacji jako ukończone.</p></div>
@@ -1995,11 +1995,12 @@ function renderSettings(){
   $('blOd').value=b.od||''; $('blGw').checked=b.gwiazdka!==false; $('blWT').checked=b.wTrakcie!==false;
   const wti = b.wTrakcie!==false && b.token ? (!b.maWTrakcie && (b.statusy||[]).length ? 'W BaseLinkerze nie ma statusu „W trakcie realizacji” — dodaj go (Zamówienia → Statusy) albo wyłącz tę opcję.' : b.zapisBlad ? 'Ostatnia zmiana statusu nie udała się: '+b.zapisBlad+' — aplikacja ponowi próbę.' : '') : '';
   $('blWTinfo').textContent=wti; $('blWTinfo').classList.toggle('hidden', !wti);
-  { const K=b.wTrakcieStatusy||[], L=b.statusy||[], M=b.wTrakcieMapa||{}, Z=b.zrodla||[];
-    const obok=s=>L.filter(x=>String(x.id)!==String(s.id)).sort((a,c)=>Math.abs(Number(a.id)-Number(s.id))-Math.abs(Number(c.id)-Number(s.id))).slice(0,2).map(x=>x.name).join(', ');
+  { const K=b.wTrakcieStatusy||[], M=b.wTrakcieMapa||{}, Z=b.zrodla||[];
     const pokaz = b.token && b.wTrakcie!==false && K.length>1 && Z.length;
     $('blWTmapaBox').classList.toggle('hidden', !pokaz);
-    $('blWTmapa').innerHTML = pokaz ? Z.map(z=>`<label class="field"><span>${esc(z.nazwa)} <small class="lp">(${esc(z.typ)})</small></span><select class="input" data-wtk="${esc(z.klucz)}"><option value="">Automatycznie</option>${K.map(s=>`<option value="${esc(s.id)}" ${String(M[z.klucz]||'')===String(s.id)?'selected':''}>${esc(s.name)} — nr ${esc(s.id)}${obok(s)?' (obok: '+esc(obok(s))+')':''}</option>`).join('')}</select></label>`).join('') : ''; }
+    const opis=(z,s)=>{ const n=(z.uzycie||{})[s.id]||0; return n ? ' — używany w '+n+' zam. z tego sklepu' : ''; };
+    $('blWTmapa').innerHTML = pokaz ? Z.map(z=>{ const a=K.find(s=>String(s.id)===String(z.auto||''));
+      return `<label class="field"><span>${esc(z.nazwa)} <small class="lp">(${esc(z.typ)})</small></span><select class="input" data-wtk="${esc(z.klucz)}"><option value="">${a?'Automatycznie: nr '+esc(a.id):'Nie ustawiaj (wybierz status)'}</option>${K.map(s=>`<option value="${esc(s.id)}" ${String(M[z.klucz]||'')===String(s.id)?'selected':''}>${esc(s.name)} — nr ${esc(s.id)}${esc(opis(z,s))}</option>`).join('')}</select></label>`; }).join('') : ''; }
   const wyb=new Set(b.wybrane||[]);
   $('blStatusy').innerHTML=(b.statusy||[]).map(s=>`<label><input type="checkbox" value="${esc(s.id)}" ${wyb.has(String(s.id))?'checked':''}><span class="sw" style="background:${/^#[0-9a-f]{3,8}$/i.test(s.color)?s.color:'var(--muted)'}"></span>${esc(s.name)}</label>`).join('') || '<span class="hint">Brak listy statusów — zapisz token.</span>';
   $('arKiedy').textContent = a.kiedy ? 'zapisano '+godz(a.kiedy) : '';
