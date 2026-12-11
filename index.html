@@ -300,6 +300,8 @@ td.col-desc{white-space:normal;min-width:220px;width:40%;max-width:620px}
 .thead{display:contents}
 .thead>div{position:sticky;top:0;z-index:2;padding:10px 14px;font-size:11.5px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;color:var(--muted);background:var(--surface-2);border-bottom:1px solid var(--line)}
 .trow{display:contents}
+.mgrp{grid-column:1/-1;padding:12px 14px 8px;background:var(--surface-2);border-bottom:1px solid var(--line);font-weight:600;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.mgrp small{font-weight:500;color:var(--muted)}
 .trow>div{padding:13px 14px;border-bottom:1px solid var(--line-2);display:flex;flex-direction:column;justify-content:center;min-width:0}
 .trow:hover>div{background:var(--hover)}
 .trow>div .v{font-weight:500;overflow:hidden;text-overflow:ellipsis}
@@ -721,7 +723,7 @@ tr.grp-h.open .gchev{transform:rotate(90deg)}
         <button class="btn primary" id="addOrderBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg><span>Dodaj zamówienie</span></button></div>
       <div class="filters">
         <label class="field"><span>Miesiąc</span><select class="input" id="fMonth"></select></label>
-        <label class="field"><span>Liczony wg</span><select class="input" id="fBy"><option value="zam">daty zamówienia</option><option value="real">daty realizacji</option></select></label>
+        <label class="field"><span>Liczony wg</span><select class="input" id="fBy"><option value="zam">daty zamówienia</option><option value="real">daty realizacji</option><option value="wyk">daty uszycia (co kto zrobił)</option></select></label>
         <label class="field"><span>Pracownik</span><select class="input" id="fWorker"></select></label>
         <label class="field"><span>Status</span><select class="input" id="fStatus"><option value="all">Wszystkie</option><option value="">Nowe (bez przypisania)</option><option value="przypisano">Przypisano</option><option value="w trakcie">W trakcie</option><option value="wstrzymano">Wstrzymano</option><option value="__otw">Wszystkie nieukończone</option><option value="__mag">Wzięte z magazynu</option><option value="ukończono">Ukończone</option><option value="__prob">Z problemem</option><option value="__waga">Waga do uzupełnienia</option></select></label>
         <label class="field"><span>Kanał sprzedaży</span><select class="input" id="fKanal"><option value="all">Wszystkie</option></select></label>
@@ -873,7 +875,7 @@ tr.grp-h.open .gchev{transform:rotate(90deg)}
       <label class="field hidden" id="wSortL"><span>Sortuj ukończone</span><select class="input" id="wSort">
         <option value="nowe">Data ukończenia — najnowsze</option><option value="stare">Data ukończenia — najstarsze</option>
         <option value="termin">Termin</option><option value="art">Artykuł A–Z</option><option value="cena">Wartość — najwyższa</option><option value="lp">Kolejność dodania</option>
-      </select></label></div>
+      </select></label><label class="field hidden" id="wDoneML"><span>Miesiąc</span><select class="input" id="wDoneM"></select></label></div>
       <div id="wTasksBox">
         <div class="tasks"><div class="tgrid" id="tasks"></div></div>
         <div class="hint" id="wHint"><b>Rozpocznij</b> — zaczynasz pracę nad zadaniem (status „w trakcie”), <b>Wstrzymaj</b> — przerwa, <b>✓ Ukończ</b> — gotowe. Przyciskami − / + zaznaczasz, ile sztuk jest już gotowych. „Zgłoś problem” jest nieobowiązkowe.</div>
@@ -1340,7 +1342,7 @@ async function przypiszGrupe(P, w){
 }
 function fillFilters(months, month){
   setOptions($('fMonth'), [['all','Wszystkie'], ...months.map(m=>[m,mlabel(m)])], month);
-  const ws=[...new Set([...workerList, ...rows.flatMap(pracOf)])].sort((a,b)=>bezNr(a).localeCompare(bezNr(b),'pl'));
+  const ws=[...new Set([...workerList, ...rows.flatMap(pracOf), ...rows.flatMap(o=>Object.keys(o.wykM||{}))])].sort((a,b)=>bezNr(a).localeCompare(bezNr(b),'pl'));
   setOptions($('fWorker'), [['all','Wszyscy'],['__none','— bez przypisania —'], ...ws.map(w=>[w,(idOf(w)?idOf(w)+' · ':'')+bezNr(w)])]);
   const prods=[...new Set(rows.map(o=>o.kat).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pl'));
   setOptions($('fProduct'), [['all','Wszystkie'], ...prods.map(p=>[p,p])]);
@@ -1427,14 +1429,22 @@ function renderOrders(){
     && (bl==='all' || (bl==='__brak' ? !o.blStatus : String(o.blStatus)===bl))
     && (kn==='all' || (kn==='__brak' ? !kanalNazwa(o) : kanalNazwa(o)===kn))
     && (!q || [o.nr,o.blId,nazwaPoz(o),o.uwagi,o.specE,o.kat,(o.det||{}).waga,pracOf(o).join(' '),String(o.lp),o.problem,o.komentarz,o.blStatusNazwa,kanalNazwa(o)].join(' ').toLowerCase().includes(q)));
-  const list=base.filter(o=>w==='all' || (w==='__none' ? !pracOf(o).length && !o.zMagazynu : pracOf(o).includes(w)));
+  const wykT = rows.some(o=>o.wykM);   // lista „wg daty uszycia” — pracownik = kto szył w tym miesiącu
+  const wykSzt = o => !o.wykM ? 0 : w==='all' || w==='__none' ? Object.values(o.wykM).reduce((a,b)=>a+b,0) : (o.wykM[w]||0);
+  const list=base.filter(o=>w==='all' || (w==='__none' ? !pracOf(o).length && !o.zMagazynu : o.wykM ? (o.wykM[w]||0)>0 : pracOf(o).includes(w)));
   const done=list.filter(o=>o.status==='ukończono').length, wt=list.filter(o=>o.status==='w trakcie').length;
   const auto=list.filter(o=>o.cenaAuto).length;
   const szt=list.reduce((s,o)=>s+(o.qty||0),0), sztW=list.reduce((s,o)=>s+(o.wykonano||0),0);
   $('kPos').textContent=num.format(list.length);
   $('kPosS').textContent=list.filter(o=>o.katAuto).length ? num.format(list.filter(o=>o.katAuto).length)+' rozpoznanych z opisu' : ' ';
+  if(wykT){
+    const u=list.reduce((s,o)=>s+wykSzt(o),0);
+    $('kQty').textContent=num.format(u); $('kQtyS').textContent='uszytych sztuk w wybranym okresie';
+    $('kVal').textContent=zl0.format(list.reduce((s,o)=>s+wykSzt(o)*(o.cenaSzt||0),0));
+  } else {
   $('kQty').textContent=num.format(szt); $('kQtyS').textContent=num.format(sztW)+' wykonanych';
   $('kVal').textContent=zl0.format(list.reduce((s,o)=>s+(o.cenaRazem||0),0));
+  }
   $('kValS').textContent=auto ? 'w tym '+num.format(auto)+' wycenionych z cennika' : ' ';
   $('kProg').textContent=list.length ? Math.round(100*done/list.length)+'%' : '–';
   $('kBarOk').style.width=(list.length?100*done/list.length:0)+'%'; $('kBarWt').style.width=(list.length?100*wt/list.length:0)+'%';
@@ -2184,6 +2194,7 @@ function szczegolyZadania(o){
   podpnijAkcje($('drawerRoot'), o);
 }
 try{ const z=localStorage.getItem('vp-sort-ukonczone'); if(z) $('wSort').value=z; }catch(e){}
+$('wDoneM').onchange=()=>render();
 $('wSort').onchange=()=>{ try{ localStorage.setItem('vp-sort-ukonczone', $('wSort').value); }catch(e){} render(); };
 $('tabSum').onclick=()=>{ wTab='sum'; render(); };
 $('wMonthChip').onclick=()=>{ wTab='sum'; render(); };
@@ -2213,7 +2224,7 @@ function renderWorker(){
   const todo=rows.filter(o=>o.status!=='ukończono'), done=rows.filter(o=>o.status==='ukończono');
   $('cTodo').textContent=todo.length; $('cDone').textContent=done.length;
   ['tabTodo','tabDone','tabSum'].forEach(id=>$(id).classList.toggle('on', ({tabTodo:'todo',tabDone:'done',tabSum:'sum'})[id]===wTab));
-  $('wSortL').classList.toggle('hidden', wTab!=='done');
+  $('wSortL').classList.toggle('hidden', wTab!=='done'); $('wDoneML').classList.toggle('hidden', wTab!=='done');
   const t0=todayStr(), cm=t0.slice(0,7);
   const late=todo.filter(o=>o.termin && o.termin<t0).length, today=todo.filter(o=>o.termin===t0).length, teraz=todo.filter(o=>o.status==='w trakcie').length;
   $('wSub').textContent = todo.length ? `${todo.length} do wykonania`+(teraz?` · ${teraz} w trakcie`:'')+(late?` · ${late} po terminie`:'')+(today?` · ${today} na dziś`:'') : 'Wszystko zrobione — brak zadań w planie';
@@ -2227,12 +2238,26 @@ function renderWorker(){
     termin:(a,b)=>(a.termin||'9999').localeCompare(b.termin||'9999')||a.lp-b.lp, art:(a,b)=>nazwa(a).localeCompare(nazwa(b),'pl')||a.lp-b.lp,
     cena:(a,b)=>(b.cenaRazem||0)-(a.cenaRazem||0)||b.lp-a.lp, lp:(a,b)=>b.lp-a.lp };
   const wagaSt = o => o.status==='w trakcie' ? 0 : 1;
-  const list=(wTab==='todo'?todo:done).slice().sort(wTab==='todo'
+  // ukończone: wybór miesiąca (wg daty ukończenia) i podział na miesiące
+  const mOf = o => (o.ukonczono||'').slice(0,7) || 'brak';
+  if(wTab==='done'){
+    const ms=[...new Set(done.map(mOf))].sort().reverse(), cur=$('wDoneM').value;
+    setOptions($('wDoneM'), [['all','Wszystkie miesiące'], ...ms.map(m=>[m, m==='brak'?'bez daty':mlabel(m)])], ms.includes(cur)?cur:(cur==='all'?'all':(ms.includes(cm)?cm:'all')));
+  }
+  const wybM = wTab==='done' ? $('wDoneM').value : 'all';
+  const list=(wTab==='todo'?todo:done.filter(o=>wybM==='all'||mOf(o)===wybM)).slice().sort(wTab==='todo'
     ? (a,b)=>(wagaSt(a)-wagaSt(b)) || ((a.termin||'9999').localeCompare(b.termin||'9999')) || (a.lp-b.lp) : (SORT[srt]||SORT.nowe));
   const g=$('tasks');
   g.innerHTML=`<div class="thead">${['Termin','Artykuł','Rozmiar','Tkanina','Kolor','Wykonano','Wypełnienie','Waga','Cena','Status'].map(h=>`<div>${h}</div>`).join('')}</div>`;
   if(!list.length){ g.insertAdjacentHTML('beforeend', `<div class="empty" style="grid-column:1/-1">${wTab==='todo'?'Nie masz zadań w planie produkcji.':'Brak ukończonych zadań.'}</div>`); return; }
+  const grupuj = wTab==='done' && (srt==='nowe'||srt==='stare');
+  if(wTab==='done' && !grupuj) list.sort((a,b)=>(srt==='stare'?1:-1)*mOf(a).localeCompare(mOf(b)) || 0);
+  let mPrev=null;
   list.forEach(o=>{
+    if(wTab==='done' && mOf(o)!==mPrev){
+      mPrev=mOf(o); const L=list.filter(x=>mOf(x)===mPrev);
+      g.insertAdjacentHTML('beforeend', `<div class="mgrp"><span>${mPrev==='brak'?'Bez daty ukończenia':esc(mlabel(mPrev))}</span><small>${num.format(L.length)} poz. · ${num.format(L.reduce((s,x)=>s+(x.qty||0),0))} szt. · ${zl.format(L.reduce((s,x)=>s+(x.cenaRazem||0),0))}</small></div>`);
+    }
     const d=o.det||{}, qty=Math.max(1,o.qty||1), wyk=o.wykonano||0;
     let cls='', dueSub='';
     if(o.termin && o.status!=='ukończono'){
